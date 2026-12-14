@@ -1,0 +1,102 @@
+=== TamperTrace Interactive Demo (Linux / Bash) ===
+Workspace (temporary sample folder): /tmp/tampertrace-demo.06T0t1
+
+[Step 1] Sample lab files created:
+  config/app.conf
+  data/empty.log
+  notes/readme.txt
+  scripts/deploy.sh
+
+[Step 2] Native sha256sum output vs TamperTrace init & export:
+fb3f95323c4853dfd59209e46e3d872c3e0027ed73718fca83b83e48856ee635  config/app.conf
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  data/empty.log
+db38cd6225d81314702e770e88f514651adc9056f14ab79d72acc34dde7d857d  notes/readme.txt
+f06780cea5d2adda12fcadf13003031e1577023d11f2d6c0555862e7aed74561  scripts/deploy.sh
+Baseline written to '/tmp/tampertrace-demo.06T0t1/baseline.json' (4 file(s), 0 symlink(s) skipped).
+-> Exit code: 0 (expected: 0)
+Exported 4 hash(es) in sha256sum format to '/tmp/tampertrace-demo.06T0t1/baseline.sha256'.
+-> Exit code: 0 (expected: 0)
+
+Comparing sha256sum against TamperTrace export:
+  MATCH     config/app.conf (fb3f95323c48...)
+  MATCH     data/empty.log (e3b0c44298fc...)
+  MATCH     notes/readme.txt (db38cd6225d8...)
+  MATCH     scripts/deploy.sh (f06780cea5d2...)
+Comparison summary: 4 MATCH, 0 MISMATCH (out of 4 exported / 4 files).
+
+Verifying exported hashes with native sha256sum -c:
+config/app.conf: OK
+data/empty.log: OK
+notes/readme.txt: OK
+scripts/deploy.sh: OK
+
+[Step 3] Initial check (expect exit 0 - no changes):
+Target directory : /tmp/tampertrace-demo.06T0t1/lab
+Baseline created : 2026-12-14T17:43:38+00:00
+Scan time        : 2026-12-14T17:43:39+00:00
+Summary          : 4 unchanged, 0 added, 0 modified, 0 deleted
+
+Result: No changes detected.
+-> Exit code: 0 (expected: 0)
+
+[Step 4] Applying planned change to config/app.conf (expect exit 1):
+c637d1cc42b67408ddd3fc25bc61de255d5a3ac5225f7926fe777ff44eaed440  config/app.conf
+Target directory : /tmp/tampertrace-demo.06T0t1/lab
+Baseline created : 2026-12-14T17:43:38+00:00
+Scan time        : 2026-12-14T17:43:39+00:00
+Summary          : 3 unchanged, 0 added, 1 modified, 0 deleted
+
+[EXPECTED] MODIFIED config/app.conf (old=fb3f95323c48..., new=c637d1cc42b6...) -- Updated server port from 8080 to 9090 during scheduled maintenance
+
+Result: Only expected changes detected.
+-> Exit code: 1 (expected: 1)
+
+[Step 5] Applying unplanned changes (modify + delete + new file) (expect exit 2):
+
+Checking files listed in baseline.sha256 with sha256sum -c:
+config/app.conf: FAILED
+sha256sum: data/empty.log: No such file or directory
+data/empty.log: FAILED open or read
+notes/readme.txt: OK
+scripts/deploy.sh: FAILED
+sha256sum: WARNING: 1 listed file could not be read
+sha256sum: WARNING: 2 computed checksums did NOT match
+Notice: checking only baseline.sha256 misses scripts/rogue_script.txt, which is why TamperTrace scans the whole folder.
+Target directory : /tmp/tampertrace-demo.06T0t1/lab
+Baseline created : 2026-12-14T17:43:38+00:00
+Scan time        : 2026-12-14T17:43:39+00:00
+Summary          : 1 unchanged, 1 added, 2 modified, 1 deleted
+
+[EXPECTED] MODIFIED config/app.conf (old=fb3f95323c48..., new=c637d1cc42b6...) -- Updated server port from 8080 to 9090 during scheduled maintenance
+[UNEXPECTED] DELETED data/empty.log (old=e3b0c44298fc..., new=-) -- Not listed in expected changes
+[UNEXPECTED] MODIFIED scripts/deploy.sh (old=f06780cea5d2..., new=7e40d73947de...) -- Not listed in expected changes
+[UNEXPECTED] ADDED scripts/rogue_script.txt (old=-, new=0146796fd7c8...) -- Not listed in expected changes
+
+Result: UNEXPECTED changes detected!
+-> Exit code: 2 (expected: 2)
+
+[Step 6] Verifying baseline display and HMAC tamper detection (expect exit 3):
+Baseline version : 1
+Created at       : 2026-12-14T17:43:38+00:00
+Target directory : /tmp/tampertrace-demo.06T0t1/lab
+KDF              : argon2id (v19, m=19456 KiB, t=2, p=1)
+Files recorded   : 4
+HMAC-SHA256      : 65a632ad369231e6bb8aec6dea544759215d438f873d9b290f9b79f58f82fadf (verified)
+
+fb3f95323c4853dfd59209e46e3d872c3e0027ed73718fca83b83e48856ee635  config/app.conf
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  data/empty.log
+db38cd6225d81314702e770e88f514651adc9056f14ab79d72acc34dde7d857d  notes/readme.txt
+f06780cea5d2adda12fcadf13003031e1577023d11f2d6c0555862e7aed74561  scripts/deploy.sh
+-> Exit code: 0 (expected: 0)
+error: baseline authentication failed: wrong passphrase or tampered baseline file (HMAC verification failed; both look the same)
+-> Exit code: 3 (expected: 3)
+
+[Step 7] Generated artifacts:
+  Baseline   : /tmp/tampertrace-demo.06T0t1/baseline.json
+  Export     : /tmp/tampertrace-demo.06T0t1/baseline.sha256
+  JSON Report: /tmp/tampertrace-demo.06T0t1/report.json
+  HTML Report: /tmp/tampertrace-demo.06T0t1/report.html
+
+[Step 8] Skipping browser open (run without --no-open with xdg-open available to open automatically).
+
+Demo completed successfully with all expected exit codes (0, 1, 2, 3).
