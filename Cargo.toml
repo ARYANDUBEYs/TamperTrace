@@ -1,0 +1,15 @@
+[package]
+name = "tampertrace"
+version = "0.1.0"
+edition = "2024"
+description = "Tamper-evident file-integrity verification tool using SHA-256, HMAC-SHA256, and Argon2id"
+
+[dependencies]
+anyhow = "1.0.105"
+clap = { version = "4.6.10", features = ["derive"] }
+sha2 = "0.11.3"
+thiserror = "2.0.21"
+walkdir = "3.1.1"
+
+[dev-dependencies]
+tempfile = "3.27.0"
