@@ -102,6 +102,58 @@ fn relative_path_to_posix(rel: &Path) -> Result<String, TamperTraceError> {
     Ok(parts.join("/"))
 }
 
+/// Validate a relative `/` path loaded from a baseline or expected-changes JSON file.
+pub fn validate_relative_posix_path(path: &str) -> Result<(), TamperTraceError> {
+    if path.is_empty() {
+        return Err(TamperTraceError::Operational(
+            "loaded file contains an empty path".to_string(),
+        ));
+    }
+    if path.contains('\0') {
+        return Err(TamperTraceError::Operational(
+            "loaded file contains a NUL byte in path".to_string(),
+        ));
+    }
+    if path.starts_with('/') || path.contains('\\') {
+        return Err(TamperTraceError::Operational(format!(
+            "loaded path must be relative with '/' separators: '{path}'"
+        )));
+    }
+
+    let mut segments = path.split('/');
+    let Some(first) = segments.next() else {
+        return Err(TamperTraceError::Operational(
+            "loaded file contains an empty path".to_string(),
+        ));
+    };
+
+    // Reject Windows-style drive prefixes like "C:foo" on all operating systems.
+    if first.len() >= 2 && first.as_bytes()[1] == b':' {
+        return Err(TamperTraceError::Operational(format!(
+            "loaded path must not contain a drive prefix: '{path}'"
+        )));
+    }
+
+    for segment in std::iter::once(first).chain(segments) {
+        if segment.is_empty() || segment == "." || segment == ".." {
+            return Err(TamperTraceError::Operational(format!(
+                "loaded path contains invalid or traversal segment: '{path}'"
+            )));
+        }
+    }
+
+    Ok(())
+}
+
+/// Check that a SHA-256 string consists of 64 lowercase hexadecimal digits.
+pub fn is_valid_sha256_hex(hash: &str) -> bool {
+    hash.len() == 64
+        && hash
+            .as_bytes()
+            .iter()
+            .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
 /// Resolve a path that may not exist yet by canonicalizing its deepest existing ancestor.
 fn resolve_for_containment_check(path: &Path) -> Result<PathBuf, TamperTraceError> {
     if path.as_os_str().is_empty() {

@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+mod baseline;
 mod cli;
 mod error;
 mod scan;
@@ -29,29 +30,18 @@ fn run() -> Result<u8, TamperTraceError> {
         Commands::Init {
             dir,
             baseline,
-            force: _,
+            force,
         } => {
-            scan::ensure_outside_target_dir(&dir, &baseline, "baseline")?;
-            let result = scan::scan_directory(&dir)?;
-            for symlink in &result.skipped_symlinks {
-                eprintln!("skipped symlink: {symlink}");
-            }
-            for entry in &result.files {
-                println!("{}  {}", entry.sha256, entry.path);
-            }
-            eprintln!(
-                "Scanned {} file(s) ({} symlink(s) skipped). Baseline saving and HMAC protection will be added in Phase 3.",
-                result.files.len(),
-                result.skipped_symlinks.len()
-            );
+            baseline::cmd_init(&dir, &baseline, force)?;
             Ok(exit_codes::NO_CHANGES)
         }
         Commands::Check { .. } => Err(TamperTraceError::Operational(
             "'check' is not implemented yet (coming in Phase 4)".to_string(),
         )),
-        Commands::Show { .. } => Err(TamperTraceError::Operational(
-            "'show' is not implemented yet (coming in Phase 3)".to_string(),
-        )),
+        Commands::Show { baseline } => {
+            baseline::cmd_show(&baseline)?;
+            Ok(exit_codes::NO_CHANGES)
+        }
         Commands::Export { .. } => Err(TamperTraceError::Operational(
             "'export' is not implemented yet (coming in Phase 5)".to_string(),
         )),

@@ -6,10 +6,18 @@ description = "Tamper-evident file-integrity verification tool using SHA-256, HM
 
 [dependencies]
 anyhow = "1.0.105"
+argon2 = "0.6.0"
+chrono = "0.4.46"
 clap = { version = "4.6.10", features = ["derive"] }
+getrandom = "0.4.4"
+hmac = "0.13.0"
+rpassword = "7.5.5"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
 sha2 = "0.11.3"
 thiserror = "2.0.21"
 walkdir = "3.1.1"
+zeroize = "1.9.2"
 
 [dev-dependencies]
 tempfile = "3.27.0"
