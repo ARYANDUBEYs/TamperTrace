@@ -80,9 +80,11 @@ try {
 
     # Step 2: Record baseline with OS utility (Get-FileHash) and TamperTrace
     Write-Host "`n[Step 2] Native Get-FileHash output vs TamperTrace init & export:" -ForegroundColor Green
+    $nativeHashes = @{}
     Get-ChildItem -Path $LabDir -Recurse -File | Sort-Object FullName | ForEach-Object {
-        $h = (Get-FileHash -Path $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+        $h = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
         $rel = $_.FullName.Substring($LabDir.Length + 1).Replace('\', '/')
+        $nativeHashes[$rel] = $h
         Write-Host "$h  $rel"
     }
 
@@ -91,6 +93,36 @@ try {
     Write-Host "`nExported sha256sum-format file:" -ForegroundColor Cyan
     Get-Content -Path $ExportPath
 
+    Write-Host "`nComparing Get-FileHash against TamperTrace export:" -ForegroundColor Cyan
+    $matched = 0
+    $mismatched = 0
+    $exportedSeen = @{}
+    foreach ($line in (Get-Content -Path $ExportPath)) {
+        if ($line -match '^([0-9a-f]{64})  (.+)$') {
+            $expHash = $Matches[1]
+            $rel = $Matches[2]
+            $exportedSeen[$rel] = $true
+            if ($nativeHashes.ContainsKey($rel) -and $nativeHashes[$rel] -eq $expHash) {
+                Write-Host "  MATCH     $rel ($($expHash.Substring(0, 12))...)"
+                $matched++
+            } else {
+                $got = if ($nativeHashes.ContainsKey($rel)) { $nativeHashes[$rel] } else { "<missing>" }
+                Write-Host "  MISMATCH  $rel (Get-FileHash=$got, export=$expHash)" -ForegroundColor Red
+                $mismatched++
+            }
+        }
+    }
+    foreach ($rel in ($nativeHashes.Keys | Sort-Object)) {
+        if (-not $exportedSeen.ContainsKey($rel)) {
+            Write-Host "  MISMATCH  $rel (missing from export)" -ForegroundColor Red
+            $mismatched++
+        }
+    }
+    Write-Host "Comparison summary: $matched MATCH, $mismatched MISMATCH (out of $($nativeHashes.Count) files)." -ForegroundColor Cyan
+    if ($mismatched -ne 0) {
+        throw "Hash mismatch between Get-FileHash and TamperTrace export."
+    }
+
     # Step 3: Clean check (expect exit code 0)
     Write-Host "`n[Step 3] Initial check (expect exit 0 - no changes):" -ForegroundColor Green
     Invoke-TamperTrace -Arguments @("check", $LabDir, "--baseline", $BaselinePath) -ExpectedExit 0
@@ -98,7 +130,7 @@ try {
     # Step 4: Planned change (config/app.conf port 8080 -> 9090) (expect exit code 1)
     Write-Host "`n[Step 4] Applying planned change to config/app.conf (expect exit 1):" -ForegroundColor Green
     Write-Utf8Lf -Path (Join-Path $LabDir "config\app.conf") -Content "port=9090`nhost=127.0.0.1`n"
-    $newConfHash = (Get-FileHash -Path (Join-Path $LabDir "config\app.conf") -Algorithm SHA256).Hash.ToLowerInvariant()
+    $newConfHash = (Get-FileHash -LiteralPath (Join-Path $LabDir "config\app.conf") -Algorithm SHA256).Hash.ToLowerInvariant()
     Write-Host "Get-FileHash config/app.conf -> $newConfHash"
     Invoke-TamperTrace -Arguments @("check", $LabDir, "--baseline", $BaselinePath, "--expected", $ExpectedPath) -ExpectedExit 1
 
@@ -108,7 +140,26 @@ try {
     Remove-Item -Path (Join-Path $LabDir "data\empty.log")
     Write-Utf8Lf -Path (Join-Path $LabDir "scripts\rogue_script.txt") -Content "unexpected added file`n"
 
-    Write-Host "Notice: checking only files listed in baseline.sha256 would NOT discover scripts/rogue_script.txt." -ForegroundColor DarkYellow
+    Write-Host "`nChecking files listed in baseline.sha256 with Get-FileHash:" -ForegroundColor Cyan
+    foreach ($line in (Get-Content -Path $ExportPath)) {
+        if ($line -match '^([0-9a-f]{64})  (.+)$') {
+            $expectedHash = $Matches[1]
+            $rel = $Matches[2]
+            $filePath = Join-Path $LabDir ($rel.Replace('/', '\'))
+            if (-not (Test-Path -LiteralPath $filePath)) {
+                Write-Host "  ${rel}: missing"
+            } else {
+                $actualHash = (Get-FileHash -LiteralPath $filePath -Algorithm SHA256).Hash.ToLowerInvariant()
+                if ($actualHash -eq $expectedHash) {
+                    Write-Host "  ${rel}: OK"
+                } else {
+                    Write-Host "  ${rel}: FAILED"
+                }
+            }
+        }
+    }
+    Write-Host "Notice: checking only baseline.sha256 misses scripts/rogue_script.txt, which is why TamperTrace scans the whole folder." -ForegroundColor DarkYellow
+
     Invoke-TamperTrace -Arguments @(
         "check", $LabDir,
         "--baseline", $BaselinePath,

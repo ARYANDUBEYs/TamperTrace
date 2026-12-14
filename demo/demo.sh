@@ -79,6 +79,35 @@ run_tt 0 init "$LAB_DIR" --baseline "$BASELINE"
 run_tt 0 export --baseline "$BASELINE" --out "$EXPORT_FILE"
 
 echo ""
+echo "Comparing sha256sum against TamperTrace export:"
+matched=0
+mismatched=0
+total=0
+while IFS= read -r line; do
+    exp_hash="${line%%  *}"
+    rel="${line#*  }"
+    total=$((total + 1))
+    if [ -f "$LAB_DIR/$rel" ]; then
+        native_hash="$(sha256sum "$LAB_DIR/$rel" | awk '{print $1}')"
+    else
+        native_hash="<missing>"
+    fi
+    if [ "$native_hash" = "$exp_hash" ]; then
+        echo "  MATCH     $rel (${exp_hash:0:12}...)"
+        matched=$((matched + 1))
+    else
+        echo "  MISMATCH  $rel (sha256sum=$native_hash, export=$exp_hash)"
+        mismatched=$((mismatched + 1))
+    fi
+done < "$EXPORT_FILE"
+disk_count="$(find "$LAB_DIR" -type f | wc -l | tr -d ' ')"
+echo "Comparison summary: $matched MATCH, $mismatched MISMATCH (out of $total exported / $disk_count files)."
+if [ "$mismatched" -ne 0 ] || [ "$total" -ne "$disk_count" ]; then
+    echo "ERROR: hash or file count mismatch between sha256sum and export" >&2
+    exit 1
+fi
+
+echo ""
 echo "Verifying exported hashes with native sha256sum -c:"
 (cd "$LAB_DIR" && sha256sum -c "$EXPORT_FILE")
 
@@ -101,8 +130,10 @@ printf '#!/bin/sh\necho tampered\n' > "$LAB_DIR/scripts/deploy.sh"
 rm "$LAB_DIR/data/empty.log"
 printf 'unexpected added file\n' > "$LAB_DIR/scripts/rogue_script.txt"
 
-echo "Showing what native sha256sum -c reports (notice it does NOT report scripts/rogue_script.txt):"
+echo ""
+echo "Checking files listed in baseline.sha256 with sha256sum -c:"
 (cd "$LAB_DIR" && sha256sum -c "$EXPORT_FILE" || true)
+echo "Notice: checking only baseline.sha256 misses scripts/rogue_script.txt, which is why TamperTrace scans the whole folder."
 
 run_tt 2 check "$LAB_DIR" \
     --baseline "$BASELINE" \
