@@ -2,7 +2,9 @@
 
 mod baseline;
 mod cli;
+mod compare;
 mod error;
+mod report;
 mod scan;
 
 use std::process::ExitCode;
@@ -35,16 +37,27 @@ fn run() -> Result<u8, TamperTraceError> {
             baseline::cmd_init(&dir, &baseline, force)?;
             Ok(exit_codes::NO_CHANGES)
         }
-        Commands::Check { .. } => Err(TamperTraceError::Operational(
-            "'check' is not implemented yet (coming in Phase 4)".to_string(),
-        )),
+        Commands::Check {
+            dir,
+            baseline,
+            expected,
+            json,
+            html,
+        } => compare::cmd_check(
+            &dir,
+            &baseline,
+            expected.as_deref(),
+            json.as_deref(),
+            html.as_deref(),
+        ),
         Commands::Show { baseline } => {
             baseline::cmd_show(&baseline)?;
             Ok(exit_codes::NO_CHANGES)
         }
-        Commands::Export { .. } => Err(TamperTraceError::Operational(
-            "'export' is not implemented yet (coming in Phase 5)".to_string(),
-        )),
+        Commands::Export { baseline, out } => {
+            report::cmd_export(&baseline, &out)?;
+            Ok(exit_codes::NO_CHANGES)
+        }
     }
 }
 

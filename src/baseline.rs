@@ -449,17 +449,17 @@ pub fn load_and_verify_with_passphrase(
         TamperTraceError::Operational(format!("invalid baseline JSON '{}': {err}", path.display()))
     })?;
 
+    let (_, salt_bytes) = validate_kdf_and_decode_salt(&baseline.kdf)?;
+    let key = derive_key(passphrase, &baseline.kdf)?;
+    let auth_bytes = canonical_auth_bytes(&baseline, &salt_bytes);
+    verify_hmac_hex(&key, &auth_bytes, &baseline.hmac_sha256)?;
+
     if baseline.version != BASELINE_VERSION {
         return Err(TamperTraceError::Operational(format!(
             "unsupported baseline version {} (expected {BASELINE_VERSION})",
             baseline.version
         )));
     }
-
-    let (_, salt_bytes) = validate_kdf_and_decode_salt(&baseline.kdf)?;
-    let key = derive_key(passphrase, &baseline.kdf)?;
-    let auth_bytes = canonical_auth_bytes(&baseline, &salt_bytes);
-    verify_hmac_hex(&key, &auth_bytes, &baseline.hmac_sha256)?;
 
     validate_entries(&baseline.entries)?;
     Ok(baseline)
@@ -501,7 +501,7 @@ pub fn cmd_init(dir: &Path, baseline_path: &Path, force: bool) -> Result<(), Tam
             dir.display()
         ))
     })?;
-    let target_label = canonical_target.display().to_string();
+    let target_label = scan::display_canonical_path(&canonical_target);
 
     let passphrase = read_passphrase(true)?;
     let baseline = build_baseline(target_label, scan_result.files, &passphrase)?;
@@ -656,5 +656,68 @@ mod tests {
 
         let res = load_and_verify_with_passphrase(&baseline_path, "secret");
         assert!(matches!(res, Err(TamperTraceError::Operational(_))));
+    }
+
+    #[test]
+    fn tampering_each_field_separately_returns_exit_code_3() {
+        let dir = tempdir().unwrap();
+        let original = build_baseline("/tmp/lab".to_string(), sample_entries(), "secret").unwrap();
+
+        type Mutator = (&'static str, fn(&mut BaselineFile));
+        let mutations: &[Mutator] = &[
+            ("version", |b| b.version = 2),
+            ("created_at", |b| {
+                b.created_at = "2026-01-01T00:00:00+00:00".to_string()
+            }),
+            ("target_dir", |b| b.target_dir = "/tmp/other".to_string()),
+            ("kdf.memory_kib", |b| b.kdf.memory_kib = 1024),
+            ("kdf.iterations", |b| b.kdf.iterations = 3),
+            ("kdf.parallelism", |b| b.kdf.parallelism = 2),
+            ("kdf.salt_hex", |b| {
+                let mut chars: Vec<char> = b.kdf.salt_hex.chars().collect();
+                chars[0] = if chars[0] == '0' { '1' } else { '0' };
+                b.kdf.salt_hex = chars.into_iter().collect();
+            }),
+            ("entries[0].path", |b| {
+                b.entries[0].path = "config/other.conf".to_string()
+            }),
+            ("entries[0].sha256", |b| {
+                let mut chars: Vec<char> = b.entries[0].sha256.chars().collect();
+                chars[0] = if chars[0] == '0' { '1' } else { '0' };
+                b.entries[0].sha256 = chars.into_iter().collect();
+            }),
+        ];
+
+        for (field, mutate) in mutations {
+            let mut tampered = original.clone();
+            mutate(&mut tampered);
+
+            let path = dir.path().join(format!("tampered_{field}.json"));
+            fs::write(&path, serde_json::to_vec_pretty(&tampered).unwrap()).unwrap();
+
+            let err = load_and_verify_with_passphrase(&path, "secret").unwrap_err();
+            assert_eq!(
+                err.exit_code(),
+                3,
+                "tampering field '{field}' must return exit code 3, got {}",
+                err.exit_code()
+            );
+        }
+    }
+
+    #[test]
+    fn strips_windows_verbatim_prefix_for_display() {
+        assert_eq!(
+            scan::display_canonical_path(Path::new(r"\\?\C:\Users\HP\Desktop\lab")),
+            r"C:\Users\HP\Desktop\lab"
+        );
+        assert_eq!(
+            scan::display_canonical_path(Path::new(r"\\?\UNC\server\share\lab")),
+            r"\\server\share\lab"
+        );
+        assert_eq!(
+            scan::display_canonical_path(Path::new("/home/user/lab")),
+            "/home/user/lab"
+        );
     }
 }

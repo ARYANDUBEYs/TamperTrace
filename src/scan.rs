@@ -154,6 +154,18 @@ pub fn is_valid_sha256_hex(hash: &str) -> bool {
             .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
+/// Format a canonical path for human-readable display/storage without the Windows `\\?\` prefix.
+pub fn display_canonical_path(path: &Path) -> String {
+    let raw = path.display().to_string();
+    if let Some(unc_rest) = raw.strip_prefix(r"\\?\UNC\") {
+        format!(r"\\{unc_rest}")
+    } else if let Some(stripped) = raw.strip_prefix(r"\\?\") {
+        stripped.to_string()
+    } else {
+        raw
+    }
+}
+
 /// Resolve a path that may not exist yet by canonicalizing its deepest existing ancestor.
 fn resolve_for_containment_check(path: &Path) -> Result<PathBuf, TamperTraceError> {
     if path.as_os_str().is_empty() {

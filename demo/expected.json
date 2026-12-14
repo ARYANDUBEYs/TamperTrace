@@ -1,0 +1,8 @@
+[
+  {
+    "path": "config/app.conf",
+    "change": "MODIFIED",
+    "sha256": "c637d1cc42b67408ddd3fc25bc61de255d5a3ac5225f7926fe777ff44eaed440",
+    "reason": "Updated server port from 8080 to 9090 during scheduled maintenance"
+  }
+]
